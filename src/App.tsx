@@ -1,5 +1,12 @@
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent
+} from 'react';
+
 import {
   ArrowDown, ArrowUp, Check, ChevronDown, Clock3, Globe2,
   Menu, MessageSquare, MoreHorizontal, Plus, Sparkles,
@@ -7,16 +14,29 @@ import {
 } from 'lucide-react';
 
 type Language = 'en' | 'ru' | 'kk';
-type Message = { role: 'user' | 'assistant'; content: string; createdAt: number };
-type Conversation = { id: string; title: string; updatedAt: number; messages: Message[] };
+type Message = {
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: number;
+};
+
+type Conversation = {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: Message[];
+};
 
 const STORAGE_KEY = 'dos-ai-conversations-v1';
 const LANGUAGE_KEY = 'dos-ai-language-v1';
 
 const copy = {
   en: {
-    newChat: 'New chat', history: 'Your conversations', today: 'Today',
-    yesterday: 'Yesterday', older: 'Previous 7 days',
+    newChat: 'New chat',
+    history: 'Your conversations',
+    today: 'Today',
+    yesterday: 'Yesterday',
+    older: 'Previous 7 days',
     placeholder: 'Message DOS AI…',
     welcome: 'A little help goes a long way.',
     welcomeSub: 'What would you like to explore today?',
@@ -25,23 +45,33 @@ const copy = {
     prompt3: 'Write a thoughtful message',
     prompt4: 'Give me fresh ideas',
     greeting: 'Hello! I’m DOS AI. What can I help you with today?',
-    thinking: 'Thinking', emptyHistory: 'Your chats will show up here.',
-    clear: 'Delete conversation', language: 'Language',
+    thinking: 'Thinking',
+    emptyHistory: 'Your chats will show up here.',
+    clear: 'Delete conversation',
+    language: 'Language',
     auto: 'Auto detect',
     error: 'I couldn’t get a response just now. Please try again.',
     unavailable: 'The AI service is not configured yet. Add GEMINI_API_KEY in Render environment variables.',
     inputHint: 'AI can make mistakes. Check important information.',
-    creator: 'I was created by Жандос!', menu: 'Open menu',
+    creator: 'I was created by Жандос!',
+    menu: 'Open menu',
     deleteTitle: 'Delete this conversation?',
     deleteText: 'This will permanently remove this chat from this device.',
-    cancel: 'Cancel', delete: 'Delete', online: 'Ready when you are',
+    cancel: 'Cancel',
+    delete: 'Delete',
+    online: 'Ready when you are',
     footer: 'Your conversations are saved on this device.',
-    photo: 'Add photo', removePhoto: 'Remove photo',
-    listen: 'Listen', stop: 'Stop voice'
+    photo: 'Add photo',
+    removePhoto: 'Remove photo',
+    listen: 'Listen',
+    stop: 'Stop voice'
   },
   ru: {
-    newChat: 'Новый чат', history: 'Ваши разговоры', today: 'Сегодня',
-    yesterday: 'Вчера', older: 'Последние 7 дней',
+    newChat: 'Новый чат',
+    history: 'Ваши разговоры',
+    today: 'Сегодня',
+    yesterday: 'Вчера',
+    older: 'Последние 7 дней',
     placeholder: 'Напишите DOS AI…',
     welcome: 'Небольшая помощь — большой шаг.',
     welcomeSub: 'Что хотите узнать сегодня?',
@@ -50,23 +80,33 @@ const copy = {
     prompt3: 'Напиши душевное сообщение',
     prompt4: 'Предложи свежие идеи',
     greeting: 'Привет! Я DOS AI. Чем могу помочь сегодня?',
-    thinking: 'Думаю', emptyHistory: 'Здесь появятся ваши чаты.',
-    clear: 'Удалить разговор', language: 'Язык',
+    thinking: 'Думаю',
+    emptyHistory: 'Здесь появятся ваши чаты.',
+    clear: 'Удалить разговор',
+    language: 'Язык',
     auto: 'Автоопределение',
     error: 'Не удалось получить ответ. Попробуйте ещё раз.',
     unavailable: 'ИИ-сервис ещё не настроен. Добавьте GEMINI_API_KEY в переменные окружения Render.',
     inputHint: 'ИИ может ошибаться. Проверяйте важную информацию.',
-    creator: 'Меня создал Жандос!', menu: 'Открыть меню',
+    creator: 'Меня создал Жандос!',
+    menu: 'Открыть меню',
     deleteTitle: 'Удалить этот разговор?',
     deleteText: 'Этот чат будет безвозвратно удалён с устройства.',
-    cancel: 'Отмена', delete: 'Удалить', online: 'Готов помочь',
+    cancel: 'Отмена',
+    delete: 'Удалить',
+    online: 'Готов помочь',
     footer: 'Разговоры хранятся на этом устройстве.',
-    photo: 'Добавить фото', removePhoto: 'Убрать фото',
-    listen: 'Слушать', stop: 'Остановить'
+    photo: 'Добавить фото',
+    removePhoto: 'Убрать фото',
+    listen: 'Слушать',
+    stop: 'Остановить'
   },
   kk: {
-    newChat: 'Жаңа чат', history: 'Сөйлесулеріңіз', today: 'Бүгін',
-    yesterday: 'Кеше', older: 'Соңғы 7 күн',
+    newChat: 'Жаңа чат',
+    history: 'Сөйлесулеріңіз',
+    today: 'Бүгін',
+    yesterday: 'Кеше',
+    older: 'Соңғы 7 күн',
     placeholder: 'DOS AI-ға жазыңыз…',
     welcome: 'Кішкентай көмек — үлкен қадам.',
     welcomeSub: 'Бүгін нені зерттегіңіз келеді?',
@@ -77,26 +117,33 @@ const copy = {
     greeting: 'Сәлем! Мен DOS AI-мын. Бүгін сізге қалай көмектесе аламын?',
     thinking: 'Ойланып жатырмын',
     emptyHistory: 'Чаттарыңыз осында көрсетіледі.',
-    clear: 'Сөйлесуді жою', language: 'Тіл',
+    clear: 'Сөйлесуді жою',
+    language: 'Тіл',
     auto: 'Автоматты анықтау',
     error: 'Жауап алу мүмкін болмады. Қайталап көріңіз.',
     unavailable: 'AI қызметі әлі бапталмаған. Render ортасына GEMINI_API_KEY қосыңыз.',
     inputHint: 'AI қателесуі мүмкін. Маңызды ақпаратты тексеріңіз.',
-    creator: 'Мені Жандос жасаған!', menu: 'Мәзірді ашу',
+    creator: 'Мені Жандос жасаған!',
+    menu: 'Мәзірді ашу',
     deleteTitle: 'Осы сөйлесуді жоясыз ба?',
     deleteText: 'Бұл чат құрылғыдан біржола жойылады.',
-    cancel: 'Болдырмау', delete: 'Жою',
+    cancel: 'Болдырмау',
+    delete: 'Жою',
     online: 'Көмек беруге дайынмын',
     footer: 'Сөйлесулер осы құрылғыда сақталады.',
-    photo: 'Фото қосу', removePhoto: 'Фотосуретті алып тастау',
-    listen: 'Дауыстап оқу', stop: 'Дыбысты тоқтату'
+    photo: 'Фото қосу',
+    removePhoto: 'Фотосуретті алып тастау',
+    listen: 'Дауыстап оқу',
+    stop: 'Дыбысты тоқтату'
   }
 } satisfies Record<Language, Record<string, string>>;
 
 function detectLanguage(): Language {
   const locale = navigator.language.toLowerCase();
+
   if (locale.startsWith('kk')) return 'kk';
   if (locale.startsWith('ru')) return 'ru';
+
   return 'en';
 }
 
@@ -126,12 +173,29 @@ function dayGroup(timestamp: number, labels: Record<string, string>) {
 
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (date.toDateString() === yesterday.toDateString()) return labels.yesterday;
+
+  if (date.toDateString() === yesterday.toDateString()) {
+    return labels.yesterday;
+  }
 
   const weekAgo = new Date(now);
   weekAgo.setDate(now.getDate() - 7);
 
   return date > weekAgo ? labels.older : 'older';
+}
+
+/* Роботтың дауыстап оқуына арналған мәтінді тазалау */
+function cleanSpeechText(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/[*_~#>|]/g, ' ')
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function Robot({ speaking = false }: { speaking?: boolean }) {
@@ -161,15 +225,24 @@ function Robot({ speaking = false }: { speaking?: boolean }) {
 
 export default function App() {
   const [chats, setChats] = useState<Conversation[]>(readChats);
-  const [activeId, setActiveId] = useState<string>(() => readChats()[0]?.id ?? '');
-  const [selectedLanguage, setSelectedLanguage] = useState<Language | 'auto'>(() =>
-    (localStorage.getItem(LANGUAGE_KEY) as Language | null) ?? 'auto'
+
+  const [activeId, setActiveId] = useState<string>(
+    () => readChats()[0]?.id ?? ''
   );
+
+  const [selectedLanguage, setSelectedLanguage] = useState<Language | 'auto'>(() => {
+    try {
+      return (localStorage.getItem(LANGUAGE_KEY) as Language | null) ?? 'auto';
+    } catch {
+      return 'auto';
+    }
+  });
 
   const language: Language =
     selectedLanguage === 'auto' ? detectLanguage() : selectedLanguage;
 
   const t = copy[language];
+
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -198,7 +271,10 @@ export default function App() {
 
   useEffect(() => {
     if (messages.length) {
-      endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      endRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'end'
+      });
     }
   }, [messages.length, loading]);
 
@@ -214,11 +290,23 @@ export default function App() {
       return;
     }
 
+    const cleanText = cleanSpeechText(text);
+
+    if (!cleanText) return;
+
     window.speechSynthesis.cancel();
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = language === 'kk' ? 'kk-KZ' : language === 'ru' ? 'ru-RU' : 'en-US';
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+
+    utterance.lang =
+      language === 'kk'
+        ? 'kk-KZ'
+        : language === 'ru'
+          ? 'ru-RU'
+          : 'en-US';
+
     utterance.rate = 0.95;
+    utterance.pitch = 1.05;
 
     utterance.onstart = () => setSpeaking(true);
     utterance.onend = () => setSpeaking(false);
@@ -234,7 +322,9 @@ export default function App() {
 
   function createChat() {
     stopSpeaking();
+
     const chat = newConversation();
+
     setChats((previous) => [chat, ...previous]);
     setActiveId(chat.id);
     setInput('');
@@ -242,6 +332,7 @@ export default function App() {
     setPhotoPreview('');
     setError('');
     setSidebarOpen(false);
+
     textareaRef.current?.focus();
   }
 
@@ -254,10 +345,13 @@ export default function App() {
 
   function removeChat(id: string) {
     const remaining = chats.filter((chat) => chat.id !== id);
+
     setChats(remaining);
+
     if (activeId === id) {
       setActiveId(remaining[0]?.id ?? '');
     }
+
     setDeleteId(null);
   }
 
@@ -268,9 +362,11 @@ export default function App() {
           chat.id === id
             ? {
                 ...chat,
-                title: chat.title || (
-                  message.role === 'user' ? message.content.slice(0, 42) : chat.title
-                ),
+                title:
+                  chat.title ||
+                  (message.role === 'user'
+                    ? message.content.slice(0, 42)
+                    : chat.title),
                 updatedAt: Date.now(),
                 messages: [...chat.messages, message]
               }
@@ -283,11 +379,16 @@ export default function App() {
   function fileToBase64(file: File): Promise<string> {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
+
       reader.onload = () => {
         const result = String(reader.result);
         resolve(result.split(',')[1] || '');
       };
-      reader.onerror = () => reject(new Error('Фотоны оқу мүмкін болмады.'));
+
+      reader.onerror = () => reject(
+        new Error('Фотоны оқу мүмкін болмады.')
+      );
+
       reader.readAsDataURL(file);
     });
   }
@@ -296,6 +397,7 @@ export default function App() {
     if (!file) return;
 
     const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+
     if (!allowed.includes(file.type)) {
       setError('JPEG, PNG немесе WebP форматындағы фото таңдаңыз.');
       return;
@@ -306,55 +408,73 @@ export default function App() {
       return;
     }
 
+    if (photoPreview) {
+      URL.revokeObjectURL(photoPreview);
+    }
+
     setPhoto(file);
     setPhotoPreview(URL.createObjectURL(file));
     setError('');
   }
 
   function removePhoto() {
-    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    if (photoPreview) {
+      URL.revokeObjectURL(photoPreview);
+    }
+
     setPhoto(null);
     setPhotoPreview('');
-    if (fileRef.current) fileRef.current.value = '';
+
+    if (fileRef.current) {
+      fileRef.current.value = '';
+    }
   }
 
   async function sendMessage(raw: string) {
     const text = raw.trim();
+
     if ((!text && !photo) || loading) return;
 
     const attachedPhoto = photo;
-    const messageText = text || (
-      language === 'kk'
+
+    const messageText =
+      text ||
+      (language === 'kk'
         ? 'Осы фотосуретті талдап бер.'
         : language === 'ru'
           ? 'Проанализируй это фото.'
-          : 'Please analyze this photo.'
-    );
+          : 'Please analyze this photo.');
 
     let chat = activeChat;
 
     if (!chat) {
       chat = newConversation();
+
       setChats((previous) => [chat!, ...previous]);
       setActiveId(chat.id);
     }
 
     const targetId = chat.id;
+
     const userMessage: Message = {
       role: 'user',
-      content: attachedPhoto ? `${messageText} 📷` : messageText,
+      content: messageText,
       createdAt: Date.now()
     };
 
     const history = [...chat.messages, userMessage];
+
     addMessage(targetId, userMessage);
+
     setInput('');
     setError('');
     setLoading(true);
     removePhoto();
 
     try {
-      let image: { data: string; mimeType: string } | undefined;
+      let image:
+        | { data: string; mimeType: string }
+        | undefined;
 
       if (attachedPhoto) {
         image = {
@@ -365,7 +485,9 @@ export default function App() {
 
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json'
+        },
         body: JSON.stringify({
           message: messageText,
           history: history.slice(-24).map(({ role, content }) => ({
@@ -391,7 +513,9 @@ export default function App() {
         );
       }
 
-      if (!result.reply) throw new Error(t.error);
+      if (!result.reply) {
+        throw new Error(t.error);
+      }
 
       addMessage(targetId, {
         role: 'assistant',
@@ -401,7 +525,9 @@ export default function App() {
 
       speakText(result.reply);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t.error);
+      setError(
+        reason instanceof Error ? reason.message : t.error
+      );
     } finally {
       setLoading(false);
     }
@@ -449,9 +575,14 @@ export default function App() {
               createChat();
             }}
           >
-            <span className="brand-mark"><Sparkles size={18} strokeWidth={2.2} /></span>
-            <span>DOS<span className="brand-light"> AI</span></span>
+            <span className="brand-mark">
+              <Sparkles size={18} strokeWidth={2.2} />
+            </span>
+            <span>
+              DOS<span className="brand-light"> AI</span>
+            </span>
           </a>
+
           <button
             className="icon-button sidebar-close"
             onClick={() => setSidebarOpen(false)}
@@ -478,10 +609,13 @@ export default function App() {
               <div className="group-label">
                 {group === 'older' ? t.older : group}
               </div>
+
               {groupChats.map((chat) => (
                 <div
                   key={chat.id}
-                  className={`chat-row ${chat.id === activeId ? 'chat-row-active' : ''}`}
+                  className={`chat-row ${
+                    chat.id === activeId ? 'chat-row-active' : ''
+                  }`}
                 >
                   <button
                     className="chat-select"
@@ -491,6 +625,7 @@ export default function App() {
                     <MessageSquare size={15} />
                     <span>{chat.title || t.newChat}</span>
                   </button>
+
                   <button
                     className="chat-delete"
                     aria-label={t.clear}
@@ -510,7 +645,9 @@ export default function App() {
 
         <div className="sidebar-bottom">
           <div className="creator-note">
-            <span className="creator-icon"><Sparkles size={14} /></span>
+            <span className="creator-icon">
+              <Sparkles size={14} />
+            </span>
             <span>{t.creator}</span>
           </div>
 
@@ -527,9 +664,13 @@ export default function App() {
             >
               <Globe2 size={16} />
               <span>{t.language}</span>
+
               <span className="language-value">
-                {selectedLanguage === 'auto' ? t.auto : selectedLanguage.toUpperCase()}
+                {selectedLanguage === 'auto'
+                  ? t.auto
+                  : selectedLanguage.toUpperCase()}
               </span>
+
               <ChevronDown size={14} />
             </button>
 
@@ -546,9 +687,16 @@ export default function App() {
                     <span>
                       {value === 'auto'
                         ? t.auto
-                        : { en: 'English', ru: 'Русский', kk: 'Қазақша' }[value]}
+                        : {
+                            en: 'English',
+                            ru: 'Русский',
+                            kk: 'Қазақша'
+                          }[value]}
                     </span>
-                    {value === selectedLanguage && <Check size={15} />}
+
+                    {value === selectedLanguage && (
+                      <Check size={15} />
+                    )}
                   </button>
                 ))}
               </div>
@@ -568,7 +716,9 @@ export default function App() {
           </button>
 
           <div className="mobile-brand">
-            <span className="brand-mark"><Sparkles size={16} /></span>
+            <span className="brand-mark">
+              <Sparkles size={16} />
+            </span>
             DOS<span className="brand-light"> AI</span>
           </div>
 
@@ -584,34 +734,50 @@ export default function App() {
         </header>
 
         <div
-          className={`conversation-scroll ${messages.length ? 'has-messages' : ''}`}
-          onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 80)}
+          className={`conversation-scroll ${
+            messages.length ? 'has-messages' : ''
+          }`}
+          onScroll={(event) => {
+            setScrolled(event.currentTarget.scrollTop > 80);
+          }}
         >
           {!messages.length ? (
             <section className="welcome-area">
               <Robot speaking={speaking} />
-              <div className="eyebrow"><span /> DOS AI <span /></div>
+
+              <div className="eyebrow">
+                <span /> DOS AI <span />
+              </div>
+
               <h1>{t.welcome}</h1>
               <p className="welcome-subtitle">{t.welcomeSub}</p>
 
               <div className="suggestion-grid">
-                {[t.prompt1, t.prompt2, t.prompt3, t.prompt4].map((prompt, index) => (
-                  <button
-                    key={prompt}
-                    className="suggestion-card"
-                    onClick={() => void sendMessage(prompt)}
-                  >
-                    <span className={`suggestion-icon suggestion-${index}`}>
-                      <Sparkles size={16} />
-                    </span>
-                    <span>{prompt}</span>
-                    <ArrowUp size={15} className="suggestion-arrow" />
-                  </button>
-                ))}
+                {[t.prompt1, t.prompt2, t.prompt3, t.prompt4].map(
+                  (prompt, index) => (
+                    <button
+                      key={prompt}
+                      className="suggestion-card"
+                      onClick={() => void sendMessage(prompt)}
+                    >
+                      <span className={`suggestion-icon suggestion-${index}`}>
+                        <Sparkles size={16} />
+                      </span>
+
+                      <span>{prompt}</span>
+                      <ArrowUp size={15} className="suggestion-arrow" />
+                    </button>
+                  )
+                )}
               </div>
             </section>
           ) : (
             <section className="message-list" aria-live="polite">
+              <div className="chat-robot">
+                <Robot speaking={speaking} />
+                <span>{speaking ? t.stop : 'DOS AI'}</span>
+              </div>
+
               {messages.map((message, index) => (
                 <article
                   key={`${message.createdAt}-${index}`}
@@ -619,7 +785,9 @@ export default function App() {
                 >
                   <div className="message-avatar">
                     {message.role === 'assistant' ? (
-                      <span className="avatar-mark"><Sparkles size={14} /></span>
+                      <span className="avatar-mark">
+                        <Sparkles size={14} />
+                      </span>
                     ) : (
                       <span className="user-avatar">
                         {language === 'kk' ? 'С' : 'Я'}
@@ -631,9 +799,16 @@ export default function App() {
                     <div className="message-name">
                       {message.role === 'assistant'
                         ? 'DOS AI'
-                        : language === 'ru' ? 'Вы' : language === 'kk' ? 'Сіз' : 'You'}
+                        : language === 'ru'
+                          ? 'Вы'
+                          : language === 'kk'
+                            ? 'Сіз'
+                            : 'You'}
                     </div>
-                    <div className="message-content">{message.content}</div>
+
+                    <div className="message-content">
+                      {message.content}
+                    </div>
 
                     {message.role === 'assistant' && (
                       <button
@@ -642,7 +817,8 @@ export default function App() {
                         aria-label={t.listen}
                         title={t.listen}
                       >
-                        <Volume2 size={16} /> {t.listen}
+                        <Volume2 size={16} />
+                        {t.listen}
                       </button>
                     )}
                   </div>
@@ -652,12 +828,17 @@ export default function App() {
               {loading && (
                 <article className="message message-assistant">
                   <div className="message-avatar">
-                    <span className="avatar-mark"><Sparkles size={14} /></span>
+                    <span className="avatar-mark">
+                      <Sparkles size={14} />
+                    </span>
                   </div>
+
                   <div className="message-body">
                     <div className="message-name">DOS AI</div>
+
                     <div className="typing-indicator">
-                      <span /><span /><span /><em>{t.thinking}</em>
+                      <span /><span /><span />
+                      <em>{t.thinking}</em>
                     </div>
                   </div>
                 </article>
@@ -666,7 +847,10 @@ export default function App() {
               {error && (
                 <div className="error-banner" role="alert">
                   <span>{error}</span>
-                  <button onClick={() => setError('')} aria-label="Dismiss">
+                  <button
+                    onClick={() => setError('')}
+                    aria-label="Dismiss"
+                  >
                     <X size={16} />
                   </button>
                 </div>
@@ -680,7 +864,9 @@ export default function App() {
         {scrolled && messages.length > 3 && (
           <button
             className="scroll-bottom"
-            onClick={() => endRef.current?.scrollIntoView({ behavior: 'smooth' })}
+            onClick={() =>
+              endRef.current?.scrollIntoView({ behavior: 'smooth' })
+            }
             aria-label="Scroll to latest"
           >
             <ArrowDown size={17} />
@@ -692,6 +878,7 @@ export default function App() {
             {photoPreview && (
               <div className="photo-preview">
                 <img src={photoPreview} alt="Selected photo preview" />
+
                 <button
                   type="button"
                   onClick={removePhoto}
@@ -719,7 +906,9 @@ export default function App() {
               type="file"
               accept="image/jpeg,image/png,image/webp"
               hidden
-              onChange={(event) => choosePhoto(event.target.files?.[0])}
+              onChange={(event) =>
+                choosePhoto(event.target.files?.[0])
+              }
             />
 
             <div className="composer-bottom">
@@ -743,7 +932,8 @@ export default function App() {
                     onClick={stopSpeaking}
                     title={t.stop}
                   >
-                    <VolumeX size={16} /> {t.stop}
+                    <VolumeX size={16} />
+                    {t.stop}
                   </button>
                 )}
               </div>
@@ -752,7 +942,9 @@ export default function App() {
 
               <button
                 type="submit"
-                className={`send-button ${input.trim() || photo ? 'send-ready' : ''}`}
+                className={`send-button ${
+                  input.trim() || photo ? 'send-ready' : ''
+                }`}
                 disabled={(!input.trim() && !photo) || loading}
                 aria-label="Send message"
               >
@@ -764,8 +956,10 @@ export default function App() {
           </form>
 
           <div className="powered-note">
-            <span className="powered-dot" /> DOS AI
-            <span className="powered-divider">·</span> {t.creator}
+            <span className="powered-dot" />
+            DOS AI
+            <span className="powered-divider">·</span>
+            {t.creator}
           </div>
         </footer>
       </main>
@@ -783,11 +977,18 @@ export default function App() {
             aria-labelledby="delete-title"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="delete-icon"><Trash2 size={20} /></div>
+            <div className="delete-icon">
+              <Trash2 size={20} />
+            </div>
+
             <h2 id="delete-title">{t.deleteTitle}</h2>
             <p>{t.deleteText}</p>
+
             <div className="modal-actions">
-              <button onClick={() => setDeleteId(null)}>{t.cancel}</button>
+              <button onClick={() => setDeleteId(null)}>
+                {t.cancel}
+              </button>
+
               <button
                 className="confirm-delete"
                 onClick={() => removeChat(deleteId)}
