@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 
 type Language = 'en' | 'ru' | 'kk';
+
 type Message = {
   role: 'user' | 'assistant';
   content: string;
@@ -184,7 +185,6 @@ function dayGroup(timestamp: number, labels: Record<string, string>) {
   return date > weekAgo ? labels.older : 'older';
 }
 
-/* Роботтың дауыстап оқуына арналған мәтінді тазалау */
 function cleanSpeechText(text: string): string {
   return text
     .replace(/```[\s\S]*?```/g, ' ')
@@ -202,20 +202,26 @@ function Robot({ speaking = false }: { speaking?: boolean }) {
   return (
     <div className={`dos-robot ${speaking ? 'robot-speaking' : ''}`}>
       <div className="robot-aura" />
+
       <div className="robot-head">
         <div className="robot-antenna" />
+
         <div className="robot-face">
           <span className="robot-eye" />
           <span className="robot-eye" />
           <span className="robot-mouth" />
         </div>
+
         <div className="robot-ear robot-ear-left" />
         <div className="robot-ear robot-ear-right" />
       </div>
+
       <div className="robot-neck" />
+
       <div className="robot-body">
         <Sparkles size={20} />
       </div>
+
       <div className="robot-wave">
         <i /><i /><i /><i /><i />
       </div>
@@ -578,6 +584,7 @@ export default function App() {
             <span className="brand-mark">
               <Sparkles size={18} strokeWidth={2.2} />
             </span>
+
             <span>
               DOS<span className="brand-light"> AI</span>
             </span>
@@ -648,6 +655,7 @@ export default function App() {
             <span className="creator-icon">
               <Sparkles size={14} />
             </span>
+
             <span>{t.creator}</span>
           </div>
 
@@ -733,6 +741,16 @@ export default function App() {
           </button>
         </header>
 
+        {!sidebarOpen && (
+          <div className="floating-robot" aria-label="DOS AI robot">
+            <div className="floating-robot-art">
+              <Robot speaking={speaking} />
+            </div>
+
+            <span>{speaking ? t.stop : 'DOS AI'}</span>
+          </div>
+        )}
+
         <div
           className={`conversation-scroll ${
             messages.length ? 'has-messages' : ''
@@ -743,8 +761,6 @@ export default function App() {
         >
           {!messages.length ? (
             <section className="welcome-area">
-              <Robot speaking={speaking} />
-
               <div className="eyebrow">
                 <span /> DOS AI <span />
               </div>
@@ -773,11 +789,6 @@ export default function App() {
             </section>
           ) : (
             <section className="message-list" aria-live="polite">
-              <div className="chat-robot">
-                <Robot speaking={speaking} />
-                <span>{speaking ? t.stop : 'DOS AI'}</span>
-              </div>
-
               {messages.map((message, index) => (
                 <article
                   key={`${message.createdAt}-${index}`}
@@ -847,6 +858,7 @@ export default function App() {
               {error && (
                 <div className="error-banner" role="alert">
                   <span>{error}</span>
+
                   <button
                     onClick={() => setError('')}
                     aria-label="Dismiss"
