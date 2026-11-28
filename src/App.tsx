@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import {
   ArrowDown, ArrowUp, Check, ChevronDown, Clock3, Globe2,
   Menu, MessageSquare, MoreHorizontal, Plus, Sparkles,
-  Trash2, X
+  Trash2, X, Camera, Volume2, VolumeX
 } from 'lucide-react';
 
 type Language = 'en' | 'ru' | 'kk';
@@ -35,7 +35,9 @@ const copy = {
     deleteTitle: 'Delete this conversation?',
     deleteText: 'This will permanently remove this chat from this device.',
     cancel: 'Cancel', delete: 'Delete', online: 'Ready when you are',
-    footer: 'Your conversations are saved on this device.'
+    footer: 'Your conversations are saved on this device.',
+    photo: 'Add photo', removePhoto: 'Remove photo',
+    listen: 'Listen', stop: 'Stop voice'
   },
   ru: {
     newChat: 'Новый чат', history: 'Ваши разговоры', today: 'Сегодня',
@@ -58,7 +60,9 @@ const copy = {
     deleteTitle: 'Удалить этот разговор?',
     deleteText: 'Этот чат будет безвозвратно удалён с устройства.',
     cancel: 'Отмена', delete: 'Удалить', online: 'Готов помочь',
-    footer: 'Разговоры хранятся на этом устройстве.'
+    footer: 'Разговоры хранятся на этом устройстве.',
+    photo: 'Добавить фото', removePhoto: 'Убрать фото',
+    listen: 'Слушать', stop: 'Остановить'
   },
   kk: {
     newChat: 'Жаңа чат', history: 'Сөйлесулеріңіз', today: 'Бүгін',
@@ -83,7 +87,9 @@ const copy = {
     deleteText: 'Бұл чат құрылғыдан біржола жойылады.',
     cancel: 'Болдырмау', delete: 'Жою',
     online: 'Көмек беруге дайынмын',
-    footer: 'Сөйлесулер осы құрылғыда сақталады.'
+    footer: 'Сөйлесулер осы құрылғыда сақталады.',
+    photo: 'Фото қосу', removePhoto: 'Фотосуретті алып тастау',
+    listen: 'Дауыстап оқу', stop: 'Дыбысты тоқтату'
   }
 } satisfies Record<Language, Record<string, string>>;
 
@@ -120,13 +126,37 @@ function dayGroup(timestamp: number, labels: Record<string, string>) {
 
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-
   if (date.toDateString() === yesterday.toDateString()) return labels.yesterday;
 
   const weekAgo = new Date(now);
   weekAgo.setDate(now.getDate() - 7);
 
   return date > weekAgo ? labels.older : 'older';
+}
+
+function Robot({ speaking = false }: { speaking?: boolean }) {
+  return (
+    <div className={`dos-robot ${speaking ? 'robot-speaking' : ''}`}>
+      <div className="robot-aura" />
+      <div className="robot-head">
+        <div className="robot-antenna" />
+        <div className="robot-face">
+          <span className="robot-eye" />
+          <span className="robot-eye" />
+          <span className="robot-mouth" />
+        </div>
+        <div className="robot-ear robot-ear-left" />
+        <div className="robot-ear robot-ear-right" />
+      </div>
+      <div className="robot-neck" />
+      <div className="robot-body">
+        <Sparkles size={20} />
+      </div>
+      <div className="robot-wave">
+        <i /><i /><i /><i /><i />
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
@@ -140,7 +170,6 @@ export default function App() {
     selectedLanguage === 'auto' ? detectLanguage() : selectedLanguage;
 
   const t = copy[language];
-
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -148,9 +177,13 @@ export default function App() {
   const [languageOpen, setLanguageOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState('');
+  const [speaking, setSpeaking] = useState(false);
 
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const activeChat = chats.find((chat) => chat.id === activeId);
   const messages = activeChat?.messages ?? [];
@@ -169,17 +202,51 @@ export default function App() {
     }
   }, [messages.length, loading]);
 
+  useEffect(() => {
+    return () => {
+      window.speechSynthesis?.cancel();
+    };
+  }, []);
+
+  function speakText(text: string) {
+    if (!('speechSynthesis' in window)) {
+      setError('Бұл браузер дауыстап оқуды қолдамайды.');
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = language === 'kk' ? 'kk-KZ' : language === 'ru' ? 'ru-RU' : 'en-US';
+    utterance.rate = 0.95;
+
+    utterance.onstart = () => setSpeaking(true);
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
+
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function stopSpeaking() {
+    window.speechSynthesis?.cancel();
+    setSpeaking(false);
+  }
+
   function createChat() {
+    stopSpeaking();
     const chat = newConversation();
     setChats((previous) => [chat, ...previous]);
     setActiveId(chat.id);
     setInput('');
+    setPhoto(null);
+    setPhotoPreview('');
     setError('');
     setSidebarOpen(false);
     textareaRef.current?.focus();
   }
 
   function selectChat(id: string) {
+    stopSpeaking();
     setActiveId(id);
     setError('');
     setSidebarOpen(false);
@@ -188,11 +255,9 @@ export default function App() {
   function removeChat(id: string) {
     const remaining = chats.filter((chat) => chat.id !== id);
     setChats(remaining);
-
     if (activeId === id) {
       setActiveId(remaining[0]?.id ?? '');
     }
-
     setDeleteId(null);
   }
 
@@ -215,10 +280,56 @@ export default function App() {
     );
   }
 
+  function fileToBase64(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result);
+        resolve(result.split(',')[1] || '');
+      };
+      reader.onerror = () => reject(new Error('Фотоны оқу мүмкін болмады.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function choosePhoto(file?: File) {
+    if (!file) return;
+
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      setError('JPEG, PNG немесе WebP форматындағы фото таңдаңыз.');
+      return;
+    }
+
+    if (file.size > 7 * 1024 * 1024) {
+      setError('Фото көлемі 7 МБ-тан аспауы керек.');
+      return;
+    }
+
+    setPhoto(file);
+    setPhotoPreview(URL.createObjectURL(file));
+    setError('');
+  }
+
+  function removePhoto() {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhoto(null);
+    setPhotoPreview('');
+    if (fileRef.current) fileRef.current.value = '';
+  }
+
   async function sendMessage(raw: string) {
     const text = raw.trim();
+    if ((!text && !photo) || loading) return;
 
-    if (!text || loading) return;
+    const attachedPhoto = photo;
+    const messageText = text || (
+      language === 'kk'
+        ? 'Осы фотосуретті талдап бер.'
+        : language === 'ru'
+          ? 'Проанализируй это фото.'
+          : 'Please analyze this photo.'
+    );
 
     let chat = activeChat;
 
@@ -229,33 +340,40 @@ export default function App() {
     }
 
     const targetId = chat.id;
-
     const userMessage: Message = {
       role: 'user',
-      content: text,
+      content: attachedPhoto ? `${messageText} 📷` : messageText,
       createdAt: Date.now()
     };
 
     const history = [...chat.messages, userMessage];
-
     addMessage(targetId, userMessage);
     setInput('');
     setError('');
     setLoading(true);
+    removePhoto();
 
     try {
+      let image: { data: string; mimeType: string } | undefined;
+
+      if (attachedPhoto) {
+        image = {
+          data: await fileToBase64(attachedPhoto),
+          mimeType: attachedPhoto.type
+        };
+      }
+
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: text,
+          message: messageText,
           history: history.slice(-24).map(({ role, content }) => ({
             role,
             content
           })),
-          language
+          language,
+          ...(image ? { image } : {})
         })
       });
 
@@ -273,15 +391,15 @@ export default function App() {
         );
       }
 
-      if (!result.reply) {
-        throw new Error(t.error);
-      }
+      if (!result.reply) throw new Error(t.error);
 
       addMessage(targetId, {
         role: 'assistant',
         content: result.reply,
         createdAt: Date.now()
       });
+
+      speakText(result.reply);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t.error);
     } finally {
@@ -331,12 +449,9 @@ export default function App() {
               createChat();
             }}
           >
-            <span className="brand-mark">
-              <Sparkles size={18} strokeWidth={2.2} />
-            </span>
+            <span className="brand-mark"><Sparkles size={18} strokeWidth={2.2} /></span>
             <span>DOS<span className="brand-light"> AI</span></span>
           </a>
-
           <button
             className="icon-button sidebar-close"
             onClick={() => setSidebarOpen(false)}
@@ -363,13 +478,10 @@ export default function App() {
               <div className="group-label">
                 {group === 'older' ? t.older : group}
               </div>
-
               {groupChats.map((chat) => (
                 <div
                   key={chat.id}
-                  className={`chat-row ${
-                    chat.id === activeId ? 'chat-row-active' : ''
-                  }`}
+                  className={`chat-row ${chat.id === activeId ? 'chat-row-active' : ''}`}
                 >
                   <button
                     className="chat-select"
@@ -379,7 +491,6 @@ export default function App() {
                     <MessageSquare size={15} />
                     <span>{chat.title || t.newChat}</span>
                   </button>
-
                   <button
                     className="chat-delete"
                     aria-label={t.clear}
@@ -417,9 +528,7 @@ export default function App() {
               <Globe2 size={16} />
               <span>{t.language}</span>
               <span className="language-value">
-                {selectedLanguage === 'auto'
-                  ? t.auto
-                  : selectedLanguage.toUpperCase()}
+                {selectedLanguage === 'auto' ? t.auto : selectedLanguage.toUpperCase()}
               </span>
               <ChevronDown size={14} />
             </button>
@@ -475,40 +584,30 @@ export default function App() {
         </header>
 
         <div
-          className={`conversation-scroll ${
-            messages.length ? 'has-messages' : ''
-          }`}
-          onScroll={(event) =>
-            setScrolled(event.currentTarget.scrollTop > 80)
-          }
+          className={`conversation-scroll ${messages.length ? 'has-messages' : ''}`}
+          onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 80)}
         >
           {!messages.length ? (
             <section className="welcome-area">
-              <div className="welcome-orb">
-                <div className="orb-inner"><Sparkles size={26} /></div>
-                <span className="orb-glow" />
-              </div>
-
+              <Robot speaking={speaking} />
               <div className="eyebrow"><span /> DOS AI <span /></div>
               <h1>{t.welcome}</h1>
               <p className="welcome-subtitle">{t.welcomeSub}</p>
 
               <div className="suggestion-grid">
-                {[t.prompt1, t.prompt2, t.prompt3, t.prompt4].map(
-                  (prompt, index) => (
-                    <button
-                      key={prompt}
-                      className="suggestion-card"
-                      onClick={() => void sendMessage(prompt)}
-                    >
-                      <span className={`suggestion-icon suggestion-${index}`}>
-                        <Sparkles size={16} />
-                      </span>
-                      <span>{prompt}</span>
-                      <ArrowUp size={15} className="suggestion-arrow" />
-                    </button>
-                  )
-                )}
+                {[t.prompt1, t.prompt2, t.prompt3, t.prompt4].map((prompt, index) => (
+                  <button
+                    key={prompt}
+                    className="suggestion-card"
+                    onClick={() => void sendMessage(prompt)}
+                  >
+                    <span className={`suggestion-icon suggestion-${index}`}>
+                      <Sparkles size={16} />
+                    </span>
+                    <span>{prompt}</span>
+                    <ArrowUp size={15} className="suggestion-arrow" />
+                  </button>
+                ))}
               </div>
             </section>
           ) : (
@@ -532,13 +631,20 @@ export default function App() {
                     <div className="message-name">
                       {message.role === 'assistant'
                         ? 'DOS AI'
-                        : language === 'ru'
-                          ? 'Вы'
-                          : language === 'kk'
-                            ? 'Сіз'
-                            : 'You'}
+                        : language === 'ru' ? 'Вы' : language === 'kk' ? 'Сіз' : 'You'}
                     </div>
                     <div className="message-content">{message.content}</div>
+
+                    {message.role === 'assistant' && (
+                      <button
+                        className="voice-button"
+                        onClick={() => speakText(message.content)}
+                        aria-label={t.listen}
+                        title={t.listen}
+                      >
+                        <Volume2 size={16} /> {t.listen}
+                      </button>
+                    )}
                   </div>
                 </article>
               ))}
@@ -574,9 +680,7 @@ export default function App() {
         {scrolled && messages.length > 3 && (
           <button
             className="scroll-bottom"
-            onClick={() =>
-              endRef.current?.scrollIntoView({ behavior: 'smooth' })
-            }
+            onClick={() => endRef.current?.scrollIntoView({ behavior: 'smooth' })}
             aria-label="Scroll to latest"
           >
             <ArrowDown size={17} />
@@ -585,6 +689,20 @@ export default function App() {
 
         <footer className="composer-area">
           <form className="composer" onSubmit={submit}>
+            {photoPreview && (
+              <div className="photo-preview">
+                <img src={photoPreview} alt="Selected photo preview" />
+                <button
+                  type="button"
+                  onClick={removePhoto}
+                  aria-label={t.removePhoto}
+                  title={t.removePhoto}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
             <textarea
               ref={textareaRef}
               value={input}
@@ -596,14 +714,46 @@ export default function App() {
               disabled={loading}
             />
 
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              hidden
+              onChange={(event) => choosePhoto(event.target.files?.[0])}
+            />
+
             <div className="composer-bottom">
+              <div className="composer-tools">
+                <button
+                  type="button"
+                  className="photo-button"
+                  onClick={() => fileRef.current?.click()}
+                  disabled={loading}
+                  aria-label={t.photo}
+                  title={t.photo}
+                >
+                  <Camera size={18} />
+                  <span>{t.photo}</span>
+                </button>
+
+                {speaking && (
+                  <button
+                    type="button"
+                    className="voice-button"
+                    onClick={stopSpeaking}
+                    title={t.stop}
+                  >
+                    <VolumeX size={16} /> {t.stop}
+                  </button>
+                )}
+              </div>
+
               <span className="composer-hint">{t.inputHint}</span>
+
               <button
                 type="submit"
-                className={`send-button ${
-                  input.trim() ? 'send-ready' : ''
-                }`}
-                disabled={!input.trim() || loading}
+                className={`send-button ${input.trim() || photo ? 'send-ready' : ''}`}
+                disabled={(!input.trim() && !photo) || loading}
                 aria-label="Send message"
               >
                 {loading
