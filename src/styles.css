@@ -159,7 +159,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid #d2f36b;outline-of
 .floating-robot{
   position:fixed;
   right:18px;
-  bottom:125px;
+  bottom:155px;
   z-index:15;
   width:150px;
   display:flex;
@@ -246,7 +246,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid #d2f36b;outline-of
 
   .floating-robot{
     right:7px;
-    bottom:112px;
+    bottom:142px;
     width:105px;
     padding:5px 3px;
     border-radius:13px;
@@ -275,7 +275,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid #d2f36b;outline-of
 
   .floating-robot{
     right:5px;
-    bottom:108px;
+    bottom:138px;
     width:92px;
   }
 
