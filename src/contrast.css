@@ -1,0 +1,173 @@
+/* Theme-aware contrast overrides for the primary DOS AI 2.0 application. */
+.dos-upgrade-page.theme-light {
+  --du-bg: #f5f9ff;
+  --du-surface: #ffffff;
+  --du-panel: #edf5fd;
+  --du-line: #d8e4f0;
+  --du-text: #1f2937;
+  --du-muted: #526579;
+  color: #1f2937;
+  background: #f5f9ff;
+}
+
+.dos-upgrade-page.theme-light .du-top,
+.dos-upgrade-page.theme-light .du-sidebar,
+.dos-upgrade-page.theme-light .du-main,
+.dos-upgrade-page.theme-light .du-content,
+.dos-upgrade-page.theme-light .du-history,
+.dos-upgrade-page.theme-light .du-history-row,
+.dos-upgrade-page.theme-light .du-sidebar-nav,
+.dos-upgrade-page.theme-light .du-welcome,
+.dos-upgrade-page.theme-light .du-section-title,
+.dos-upgrade-page.theme-light .du-setting,
+.dos-upgrade-page.theme-light .du-auth,
+.dos-upgrade-page.theme-light .du-profile,
+.dos-upgrade-page.theme-light .du-composer,
+.dos-upgrade-page.theme-light .du-message,
+.dos-upgrade-page.theme-light .du-top-actions,
+.dos-upgrade-page.theme-light .du-brand,
+.dos-upgrade-page.theme-light .du-history-title,
+.dos-upgrade-page.theme-light .du-history-select,
+.dos-upgrade-page.theme-light .du-sidebar-nav button,
+.dos-upgrade-page.theme-light .du-setting select,
+.dos-upgrade-page.theme-light .du-setting button,
+.dos-upgrade-page.theme-light .du-auth label,
+.dos-upgrade-page.theme-light .du-profile b,
+.dos-upgrade-page.theme-light .du-composer textarea,
+.dos-upgrade-page.theme-light .du-message,
+.dos-upgrade-page.theme-light .du-message-actions button {
+  color: #1f2937;
+}
+
+.dos-upgrade-page.theme-light .du-brand small,
+.dos-upgrade-page.theme-light .du-section-title p,
+.dos-upgrade-page.theme-light .du-profile small,
+.dos-upgrade-page.theme-light .du-auth small,
+.dos-upgrade-page.theme-light .du-message-actions button,
+.dos-upgrade-page.theme-light .du-thinking,
+.dos-upgrade-page.theme-light .du-history-row > button:not(.du-history-select) {
+  color: #526579;
+}
+
+.dos-upgrade-page.theme-light .du-sidebar,
+.dos-upgrade-page.theme-light .du-top,
+.dos-upgrade-page.theme-light .du-main {
+  background: #f5f9ff;
+}
+
+.dos-upgrade-page.theme-light .du-history-row.active,
+.dos-upgrade-page.theme-light .du-sidebar-nav button.selected,
+.dos-upgrade-page.theme-light .du-sidebar-nav button:hover,
+.dos-upgrade-page.theme-light .du-history-row:hover {
+  background: #e5f2fc;
+}
+
+.dos-upgrade-page.theme-light .du-history-row.active .du-history-select,
+.dos-upgrade-page.theme-light .du-sidebar-nav button.selected {
+  color: #075985;
+}
+
+.dos-upgrade-page.theme-light .du-composer,
+.dos-upgrade-page.theme-light .du-setting select,
+.dos-upgrade-page.theme-light .du-setting button,
+.dos-upgrade-page.theme-light .du-auth input,
+.dos-upgrade-page.theme-light .du-profile,
+.dos-upgrade-page.theme-light .du-message.assistant {
+  background: #ffffff;
+}
+
+.dos-upgrade-page.theme-light .du-composer textarea::placeholder,
+.dos-upgrade-page.theme-light .du-image-form textarea::placeholder {
+  color: #64748b;
+  opacity: 1;
+}
+
+.dos-upgrade-page.theme-light .du-nav button,
+.dos-upgrade-page.theme-light .du-top-actions button,
+.dos-upgrade-page.theme-light .du-composer-bottom button,
+.dos-upgrade-page.theme-light .du-secondary,
+.dos-upgrade-page.theme-light .du-text-button,
+.dos-upgrade-page.theme-light .du-generated a {
+  color: #1f2937;
+}
+
+.dos-upgrade-page.theme-light .du-nav button.selected,
+.dos-upgrade-page.theme-light .du-nav button.selected svg {
+  color: #0369a1;
+  background: #e5f2fc;
+}
+
+.dos-upgrade-page.theme-light .du-message.user,
+.dos-upgrade-page.theme-light .du-primary,
+.dos-upgrade-page.theme-light .du-send,
+.dos-upgrade-page.theme-light .du-stop {
+  color: #ffffff;
+}
+
+.dos-upgrade-page.theme-light .du-message.user b,
+.dos-upgrade-page.theme-light .du-message.user .du-message-actions button {
+  color: #d8f1ff;
+}
+
+.dos-upgrade-page.theme-light .du-image-form textarea {
+  color: #1f2937;
+  background: #ffffff;
+  border-color: #cbd9e7;
+}
+
+.dos-upgrade-page.theme-light .du-setting input {
+  accent-color: #087fbd;
+}
+
+.dos-upgrade-page.theme-light .du-sidebar footer {
+  color: #526579;
+}
+
+.dos-upgrade-page.theme-dark {
+  --du-bg: #071426;
+  --du-surface: #0d1d32;
+  --du-panel: #10243b;
+  --du-line: #29415d;
+  --du-text: #e9f4ff;
+  --du-muted: #a9bed3;
+  color: #e9f4ff;
+  background: #071426;
+}
+
+.dos-upgrade-page.theme-dark .du-brand,
+.dos-upgrade-page.theme-dark .du-history-select,
+.dos-upgrade-page.theme-dark .du-sidebar-nav button,
+.dos-upgrade-page.theme-dark .du-history-title,
+.dos-upgrade-page.theme-dark .du-setting,
+.dos-upgrade-page.theme-dark .du-top-actions button,
+.dos-upgrade-page.theme-dark .du-composer-bottom button,
+.dos-upgrade-page.theme-dark .du-composer textarea,
+.dos-upgrade-page.theme-dark .du-message,
+.dos-upgrade-page.theme-dark .du-setting select,
+.dos-upgrade-page.theme-dark .du-setting button,
+.dos-upgrade-page.theme-dark .du-secondary,
+.dos-upgrade-page.theme-dark .du-auth label {
+  color: #e9f4ff;
+}
+
+.dos-upgrade-page.theme-dark .du-composer textarea::placeholder,
+.dos-upgrade-page.theme-dark .du-image-form textarea::placeholder {
+  color: #a9bed3;
+  opacity: 1;
+}
+
+.dos-upgrade-page.theme-dark .du-message.user,
+.dos-upgrade-page.theme-dark .du-primary,
+.dos-upgrade-page.theme-dark .du-send,
+.dos-upgrade-page.theme-dark .du-stop {
+  color: #ffffff;
+}
+
+@media (forced-colors: active) {
+  .dos-upgrade-page button,
+  .dos-upgrade-page input,
+  .dos-upgrade-page select,
+  .dos-upgrade-page textarea {
+    forced-color-adjust: auto;
+  }
+}
