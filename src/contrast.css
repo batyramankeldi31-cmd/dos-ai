@@ -34,7 +34,6 @@
 .dos-upgrade-page.theme-light .du-auth label,
 .dos-upgrade-page.theme-light .du-profile b,
 .dos-upgrade-page.theme-light .du-composer textarea,
-.dos-upgrade-page.theme-light .du-message,
 .dos-upgrade-page.theme-light .du-message-actions button {
   color: #1f2937;
 }
@@ -43,7 +42,6 @@
 .dos-upgrade-page.theme-light .du-section-title p,
 .dos-upgrade-page.theme-light .du-profile small,
 .dos-upgrade-page.theme-light .du-auth small,
-.dos-upgrade-page.theme-light .du-message-actions button,
 .dos-upgrade-page.theme-light .du-thinking,
 .dos-upgrade-page.theme-light .du-history-row > button:not(.du-history-select) {
   color: #526579;
@@ -161,6 +159,48 @@
 .dos-upgrade-page.theme-dark .du-send,
 .dos-upgrade-page.theme-dark .du-stop {
   color: #ffffff;
+}
+
+/* The app shell fills the viewport, but keep the document/root backgrounds in
+   sync too so no dark body gutter shows at the bottom or during overscroll. */
+html:has(.dos-upgrade-page.theme-light),
+body:has(.dos-upgrade-page.theme-light),
+body:has(.dos-upgrade-page.theme-light) #root {
+  min-height: 100%;
+  background-color: #f5f9ff;
+}
+
+html:has(.dos-upgrade-page.theme-dark),
+body:has(.dos-upgrade-page.theme-dark),
+body:has(.dos-upgrade-page.theme-dark) #root {
+  background-color: #071426;
+}
+
+.dos-upgrade-page.theme-light,
+.dos-upgrade-page.theme-light .du-layout,
+.dos-upgrade-page.theme-light .du-top,
+.dos-upgrade-page.theme-light .du-sidebar,
+.dos-upgrade-page.theme-light .du-main,
+.dos-upgrade-page.theme-light .du-chat-scroll,
+.dos-upgrade-page.theme-light .du-content {
+  background-color: #f5f9ff;
+  background-image: none;
+}
+
+.dos-upgrade-page.theme-light {
+  min-height: 100vh;
+  min-height: 100dvh;
+  isolation: isolate;
+}
+
+.dos-upgrade-page.theme-light .du-layout {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.dos-upgrade-page.theme-light .du-chat-scroll,
+.dos-upgrade-page.theme-light .du-content {
+  overscroll-behavior: contain;
 }
 
 @media (forced-colors: active) {
