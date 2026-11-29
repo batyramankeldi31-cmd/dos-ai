@@ -1,0 +1,5 @@
+DOS AI mobile image upload + Gemini diagnostics test coverage:
+
+Run `npm test` for unit coverage of model metadata interpretation, model ID normalization, error classification, and diagnostic log sanitization. Run `npm run build` for TypeScript/Vite production compilation.
+
+The repository CI environment can verify code and unit tests. It cannot access Render's private environment, a real Gemini credential, or an iPhone Safari gallery. After deployment, GET `/api/diagnostics/gemini`; its response now includes the raw upstream status and supported generation methods. The current probe's previous `GEMINI_REQUEST_FAILED` with an HTTP-200 model resource was caused by requiring `streamGenerateContent` to appear as a distinct metadata supported method. The probe now requires `generateContent` and treats streaming as the streaming variant of generation support. This check is unit-tested. A production HTTP failure with 4xx/5xx maps distinctly and includes a bounded, sanitized upstream reason in Render logs.
