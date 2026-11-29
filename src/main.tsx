@@ -1,13 +1,15 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import DosAIUpgrade from './DosAIUpgrade';
+import MobileImageOptimizer from './MobileImageOptimizer';
 import './styles.css';
 
-// DOS AI 2.0 is the production application entry point. The legacy App remains
-// available in src/App.tsx and is retained for compatibility with its APIs/data.
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <DosAIUpgrade />
+    <>
+      <DosAIUpgrade />
+      <MobileImageOptimizer />
+    </>
   </React.StrictMode>,
 );
 

@@ -1,0 +1,3 @@
+The chat photo selector now compresses/resizes images to a maximum 1920px edge and roughly 1.35 MB before React receives the file selection. Processing uses asynchronous image decode and canvas `toBlob`, releases ImageBitmap/object URL resources, and reports preparation status inline. The app submits a bounded JPEG instead of base64-encoding a full camera original, avoiding large transient copies and reducing mobile Safari memory pressure. AI chat already displays an inline thinking indicator; chat requests additionally need a request/stream inactivity timeout and cancellation support in the app.
+
+The repository tools do not provide a local browser/device runner, so actual iPhone Safari gallery testing must still be done on hardware after deployment.
