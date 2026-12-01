@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyGeminiError, inspectModelResource, normalizeModelId, sanitizeGeminiReason } from '../server/gemini-diagnostics.mjs';
+import { classifyGeminiError, inspectModelResource, normalizeModelId, sanitizeGeminiReason, sanitizedReason } from '../server/gemini-diagnostics.mjs';
 
 test('model metadata accepts generateContent without requiring a separately listed streaming method', () => {
   const result = inspectModelResource({ supportedGenerationMethods: ['generateContent', 'countTokens'] });
@@ -34,4 +34,11 @@ test('sanitized Gemini reasons redact credential-shaped strings and bound output
   assert.equal(reason.includes(`AIza${'A'.repeat(35)}`), false);
   assert.equal(reason.length, 320);
   assert.equal(reason.includes('\n'), false);
+});
+
+test('stream failure handler helper is defined and sanitizes Gemini error response messages', () => {
+  const credential = `AIza${'B'.repeat(35)}`;
+  assert.equal(sanitizedReason({ error: { message: `bad key ${credential}\ninvalid` } }), 'bad key [REDACTED_KEY] invalid');
+  assert.equal(globalThis.sanitizedReason({ error: { message: 'invalid model' } }), 'invalid model');
+  assert.equal(sanitizedReason({}), '');
 });
