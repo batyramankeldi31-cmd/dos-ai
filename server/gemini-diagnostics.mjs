@@ -31,12 +31,14 @@ const GEMINI_FAILURE_MESSAGES = {
   GEMINI_REQUEST_FAILED: 'Gemini request failed. Check sanitized server logs for the upstream status.',
 };
 
-/**
- * Return a safe, user-facing payload for Gemini upstream failures.
- * It intentionally excludes raw upstream messages, credentials, and stack traces.
- */
 function failure(code, status) {
   return { code, status, error: GEMINI_FAILURE_MESSAGES[code] };
+}
+
+/** HTTP status and JSON payload for safe client-facing stream errors. */
+export function geminiFailureResponse(status, reason = '') {
+  const { status: responseStatus, ...body } = classifyGeminiError(status, reason);
+  return { status: responseStatus, body };
 }
 
 export function classifyGeminiError(status, reason = '') {
@@ -58,16 +60,10 @@ export function sanitizeGeminiReason(value) {
     .slice(0, 320);
 }
 
-// server.mjs calls sanitizedReason(response) on Gemini error responses but the
-// original import only exposed sanitizeGeminiReason(string). Keep the existing
-// call sites functional while sanitizing the nested upstream message correctly.
 export function sanitizedReason(response) {
   return sanitizeGeminiReason(response?.error?.message);
 }
 
-// Compatibility binding for the legacy server call sites. Node's global
-// environment record makes this available as the unqualified identifier used
-// there; avoid replacing a host-provided implementation if one already exists.
 if (typeof globalThis.sanitizedReason !== 'function') {
   globalThis.sanitizedReason = sanitizedReason;
 }

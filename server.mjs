@@ -3,7 +3,8 @@ import express from 'express';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classifyGeminiError, inspectModelResource, normalizeModelId, sanitizeGeminiReason } from './server/gemini-diagnostics.mjs';
+import { classifyGeminiError, geminiFailureResponse, inspectModelResource, normalizeModelId, sanitizeGeminiReason } from './server/gemini-diagnostics.mjs';
+import { pipeGeminiStream } from './server/gemini-stream.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -111,16 +112,16 @@ app.post('/api/chat', async (req, res) => {
   const contents = makeContents(message, req.body?.history, imagePart);
   const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 55_000);
   try {
-    const upstream = await fetch(`${modelUrl(CHAT_MODEL)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY }, signal: controller.signal, body: JSON.stringify({ system_instruction: { parts: [{ text: `You are DOS AI, a friendly multilingual assistant. Reply naturally in ${LANGUAGES[language]}. Use useful Markdown. Do not mention Жандос unless explicitly asked who created you.` }] }, contents, generationConfig: { temperature: 0.6, maxOutputTokens: 2048 } }) });
+    const upstream = await fetch(`${modelUrl(CHAT_MODEL)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY }, signal: controller.signal, body: JSON.stringify({ system_instruction: { parts: [{ text: `You are DOS AI. Reply in ${LANGUAGES[language]}.` }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: 2048 } }) });
     const result = await upstream.json().catch(() => ({}));
-    if (!upstream.ok) return failureResponse(res, upstream.status, sanitizedReason(result), 'generate_content_failed');
+    if (!upstream.ok) return failureResponse(res, upstream.status, result?.error?.message || '', 'generate_content_failed');
     const reply = result?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
-    if (!reply) { logGemini('empty_response', { model: CHAT_MODEL, upstreamStatus: upstream.status }); return res.status(502).json({ code: 'GEMINI_EMPTY_RESPONSE', error: 'Gemini returned no text response. Verify model generation support.' }); }
+    if (!reply) { logGemini('empty_response', { model: CHAT_MODEL, upstreamStatus: upstream.status }); return res.status(502).json({ code: 'GEMINI_EMPTY_RESPONSE', error: 'Gemini returned no text. Try again.' }); }
     return res.json({ reply });
   } catch (error) {
     const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
     logGemini(timedOut ? 'generate_content_timeout' : 'generate_content_network_error', { model: CHAT_MODEL, errorName: error?.name || 'Error' });
-    return res.status(timedOut ? 504 : 502).json({ code: timedOut ? 'GEMINI_TIMEOUT' : 'GEMINI_NETWORK_ERROR', error: timedOut ? 'Gemini request timed out. Try again.' : 'Could not reach Gemini from the Render server.' });
+    return res.status(timedOut ? 504 : 502).json({ code: timedOut ? 'GEMINI_TIMEOUT' : 'GEMINI_NETWORK_ERROR', error: timedOut ? 'Gemini request timed out. Try again.' : 'Could not reach Gemini from Render.' });
   } finally { clearTimeout(timeout); }
 });
 
@@ -141,22 +142,21 @@ app.post('/api/chat-stream', async (req, res) => {
   const onClose = () => { if (!res.writableEnded) controller.abort(); };
   res.on('close', onClose); const timeout = setTimeout(() => controller.abort(), 55_000);
   try {
-    const upstream = await fetch(`${modelUrl(CHAT_MODEL)}:streamGenerateContent?alt=sse`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY }, signal: controller.signal, body: JSON.stringify({ system_instruction: { parts: [{ text: `You are DOS AI, a helpful multilingual assistant. Reply in ${LANGUAGES[language]}. Use Markdown where useful. Do not mention Жандос unless explicitly asked who created you.` }] }, contents, generationConfig: { temperature: 0.6, maxOutputTokens: 2048 } }) });
+    const upstream = await fetch(`${modelUrl(CHAT_MODEL)}:streamGenerateContent?alt=sse`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY }, signal: controller.signal, body: JSON.stringify({ system_instruction: { parts: [{ text: `You are DOS AI. Reply in ${LANGUAGES[language]}.` }] }, contents, generationConfig: { temperature: 0.6, maxOutputTokens: 2048 } }) });
     if (!upstream.ok) {
       const details = await upstream.json().catch(() => ({}));
-      const reason = sanitizedReason(details);
-      const failure = classifyGeminiError(upstream.status, reason);
-      logGemini('stream_generate_content_failed', { model: CHAT_MODEL, upstreamStatus: upstream.status, code: failure.code, reason });
-      if (!res.headersSent) return res.status(failure.status).json(failure);
+      const reason = details?.error?.message || '';
+      const failure = geminiFailureResponse(upstream.status, reason);
+      logGemini('stream_generate_content_failed', { model: CHAT_MODEL, upstreamStatus: upstream.status, code: failure.body.code, reason: sanitizeGeminiReason(reason) });
+      if (!res.headersSent) return res.status(failure.status).json(failure.body);
       return res.end();
     }
     res.status(200).set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
-    if (upstream.body) for await (const chunk of Readable.fromWeb(upstream.body)) if (!res.write(chunk)) await new Promise(resolve => res.once('drain', resolve));
-    return res.end();
+    return await pipeGeminiStream(upstream.body, res);
   } catch (error) {
     const timedOut = error?.name === 'TimeoutError' || (error?.name === 'AbortError' && !res.destroyed);
     logGemini(timedOut ? 'stream_timeout' : 'stream_network_or_client_abort', { model: CHAT_MODEL, errorName: error?.name || 'Error', clientDisconnected: res.destroyed });
-    if (!res.headersSent && !res.destroyed) return res.status(timedOut ? 504 : 502).json({ code: timedOut ? 'GEMINI_TIMEOUT' : 'GEMINI_NETWORK_ERROR', error: timedOut ? 'Gemini request timed out. Try again.' : 'Could not reach Gemini from the Render server.' });
+    if (!res.headersSent && !res.destroyed) return res.status(timedOut ? 504 : 502).json({ code: timedOut ? 'GEMINI_TIMEOUT' : 'GEMINI_NETWORK_ERROR', error: timedOut ? 'Gemini request timed out.' : 'Could not reach Gemini.' });
     if (!res.destroyed) return res.end();
   } finally { clearTimeout(timeout); res.off('close', onClose); }
 });
@@ -171,23 +171,24 @@ app.post('/api/image', async (req, res) => {
     const upstream = await fetch(`${modelUrl(imageModel)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY }, signal: controller.signal, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }) });
     const result = await readJson(upstream);
     if (!upstream.ok) {
-      const reason = sanitizedReason(result); const failure = classifyGeminiError(upstream.status, reason);
-      logGemini('image_generate_content_failed', { model: imageModel, upstreamStatus: upstream.status, code: failure.code, reason });
+      const reason = result?.error?.message || ''; const failure = classifyGeminiError(upstream.status, reason);
+      logGemini('image_generate_content_failed', { model: imageModel, upstreamStatus: upstream.status, code: failure.code, reason: sanitizeGeminiReason(reason) });
       return res.status(failure.status).json(failure);
     }
     const parts = result?.candidates?.[0]?.content?.parts || [];
     const image = parts.find(part => part.inlineData?.data || part.inline_data?.data);
     const data = image?.inlineData?.data || image?.inline_data?.data;
     const mimeType = image?.inlineData?.mimeType || image?.inline_data?.mime_type || 'image/png';
-    if (!data) { logGemini('image_missing_in_response', { model: imageModel, upstreamStatus: upstream.status }); return res.status(502).json({ code: 'GEMINI_IMAGE_MISSING', error: 'Gemini returned no image. Check model support for image output.' }); }
+    if (!data) { logGemini('image_missing_in_response', { model: imageModel, upstreamStatus: upstream.status }); return res.status(502).json({ code: 'GEMINI_IMAGE_MISSING', error: 'Gemini returned no image. Try a different prompt.' }); }
     return res.json({ image: `data:${mimeType};base64,${data}`, text: parts.filter(part => part.text).map(part => part.text).join('\n') });
   } catch (error) {
     const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
     logGemini(timedOut ? 'image_timeout' : 'image_network_error', { model: imageModel, errorName: error?.name || 'Error' });
-    return res.status(timedOut ? 504 : 502).json({ code: timedOut ? 'GEMINI_TIMEOUT' : 'GEMINI_NETWORK_ERROR', error: timedOut ? 'Image generation timed out. Try again.' : 'Could not reach Gemini image generation from Render.' });
+    return res.status(timedOut ? 504 : 502).json({ code: timedOut ? 'GEMINI_TIMEOUT' : 'GEMINI_NETWORK_ERROR', error: timedOut ? 'Image generation timed out. Try again.' : 'Could not reach Gemini.' });
   } finally { clearTimeout(timeout); }
 });
 
+async function readJson(response) { return response.json().catch(() => ({})); }
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'dist', 'index.html')));
 const port = process.env.PORT || 3000;
 createServer(app).listen(port, '0.0.0.0', () => {

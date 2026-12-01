@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyGeminiError, inspectModelResource, normalizeModelId, sanitizeGeminiReason, sanitizedReason } from '../server/gemini-diagnostics.mjs';
+import { EventEmitter } from 'node:events';
+import { classifyGeminiError, geminiFailureResponse, inspectModelResource, normalizeModelId, sanitizeGeminiReason, sanitizedReason } from '../server/gemini-diagnostics.mjs';
+import { pipeGeminiStream } from '../server/gemini-stream.mjs';
 
 test('model metadata accepts generateContent without requiring a separately listed streaming method', () => {
   const result = inspectModelResource({ supportedGenerationMethods: ['generateContent', 'countTokens'] });
@@ -29,18 +31,64 @@ test('Gemini error statuses map to actionable categories', () => {
   assert.equal(classifyGeminiError(400).code, 'GEMINI_INVALID_REQUEST');
 });
 
-test('Render chat-stream upstream Gemini failures serialize a clear safe error field', () => {
+test('Render chat-stream 403 Gemini failure returns a safe client JSON error', () => {
   const credential = `AIza${'C'.repeat(35)}`;
   const upstreamMessage = `Permission denied for ${credential}\n at internal stack frame`;
-  // /api/chat-stream serializes this classifier result directly as its JSON body.
-  const failure = classifyGeminiError(403, upstreamMessage);
-  assert.deepEqual(failure, {
+  const response = geminiFailureResponse(403, upstreamMessage);
+  assert.equal(response.status, 503);
+  assert.deepEqual(response.body, {
     code: 'GEMINI_PERMISSION_DENIED',
-    status: 503,
     error: 'Gemini denied access. Check that the Generative Language API is enabled and the key has access to this model.',
   });
-  assert.equal(failure.error.includes(credential), false);
-  assert.equal(failure.error.includes('internal stack frame'), false);
+  assert.equal(JSON.stringify(response.body).includes(credential), false);
+  assert.equal(JSON.stringify(response.body).includes('internal stack frame'), false);
+  assert.equal(Object.hasOwn(response.body, 'status'), false);
+});
+
+test('successful streaming response preserves upstream SSE chunks and ends the response', async () => {
+  const encoder = new TextEncoder();
+  const sourceChunks = ['data: {"candidates":[{"content":{"parts":[{"text":"hello"}]}}]}\n\n', 'data: [DONE]\n\n'];
+  const body = new ReadableStream({
+    start(controller) {
+      for (const chunk of sourceChunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  });
+  const response = new EventEmitter();
+  const received = [];
+  let ended = false;
+  response.write = chunk => { received.push(Buffer.from(chunk).toString()); return true; };
+  response.end = () => { ended = true; return response; };
+
+  await pipeGeminiStream(body, response);
+  assert.deepEqual(received, sourceChunks);
+  assert.equal(ended, true);
+});
+
+test('stream backpressure waits for drain before writing the next chunk', async () => {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode('first'));
+      controller.enqueue(encoder.encode('second'));
+      controller.close();
+    },
+  });
+  const response = new EventEmitter();
+  const received = [];
+  let writes = 0;
+  response.write = chunk => {
+    received.push(Buffer.from(chunk).toString());
+    writes += 1;
+    return writes !== 1;
+  };
+  response.end = () => response;
+  const streaming = pipeGeminiStream(body, response);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(received, ['first']);
+  response.emit('drain');
+  await streaming;
+  assert.deepEqual(received, ['first', 'second']);
 });
 
 test('sanitized Gemini reasons redact credential-shaped strings and bound output size', () => {
@@ -50,7 +98,7 @@ test('sanitized Gemini reasons redact credential-shaped strings and bound output
   assert.equal(reason.includes('\n'), false);
 });
 
-test('stream failure handler helper is defined and sanitizes Gemini error response messages', () => {
+test('stream failure handler helper sanitizes nested Gemini error messages', () => {
   const credential = `AIza${'B'.repeat(35)}`;
   assert.equal(sanitizedReason({ error: { message: `bad key ${credential}\ninvalid` } }), 'bad key [REDACTED_KEY] invalid');
   assert.equal(globalThis.sanitizedReason({ error: { message: 'invalid model' } }), 'invalid model');
