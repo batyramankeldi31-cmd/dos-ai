@@ -29,6 +29,20 @@ test('Gemini error statuses map to actionable categories', () => {
   assert.equal(classifyGeminiError(400).code, 'GEMINI_INVALID_REQUEST');
 });
 
+test('Render chat-stream upstream Gemini failures serialize a clear safe error field', () => {
+  const credential = `AIza${'C'.repeat(35)}`;
+  const upstreamMessage = `Permission denied for ${credential}\n at internal stack frame`;
+  // /api/chat-stream serializes this classifier result directly as its JSON body.
+  const failure = classifyGeminiError(403, upstreamMessage);
+  assert.deepEqual(failure, {
+    code: 'GEMINI_PERMISSION_DENIED',
+    status: 503,
+    error: 'Gemini denied access. Check that the Generative Language API is enabled and the key has access to this model.',
+  });
+  assert.equal(failure.error.includes(credential), false);
+  assert.equal(failure.error.includes('internal stack frame'), false);
+});
+
 test('sanitized Gemini reasons redact credential-shaped strings and bound output size', () => {
   const reason = sanitizeGeminiReason(`bad key AIza${'A'.repeat(35)}\n${'x'.repeat(400)}`);
   assert.equal(reason.includes(`AIza${'A'.repeat(35)}`), false);
