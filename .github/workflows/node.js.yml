@@ -1,25 +1,30 @@
-
-name: DOS AI Build
+name: DOS AI CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'fix/gemini-vision-streaming'
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - 'fix/gemini-vision-streaming'
+  workflow_dispatch:
 
 jobs:
-  build:
+  validate:
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-
+          cache: npm
       - name: Install dependencies
         run: npm install
-
+      - name: Check streaming function syntax
+        run: node --check netlify/functions/chat-stream.mjs
+      - name: Run chat streaming unit tests
+        run: node --test test/chat-stream.test.mjs
       - name: Build DOS AI
         run: npm run build
