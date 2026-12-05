@@ -1,54 +1,174 @@
-export default async (request) => {
-  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
-  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_IMAGE_BASE64_LENGTH = 1_300_000;
+const REQUEST_TIMEOUT_MS = 50_000;
+const MAX_OUTPUT_TOKENS = 1_200;
+
+const CREATOR_QUESTIONS = {
+  kk: /^(?:сені\s+кім\s+жасады\??|сені\s+кім\s+жасаған\??|кім\s+сені\s+жасады\??)$/iu,
+  ru: /^(?:кто\s+тебя\s+создал\??|кто\s+тебя\s+сделал\??)$/iu,
+  en: /^(?:who\s+(?:created|made)\s+you\??)$/iu,
+};
+const CREATOR_REPLIES = {
+  kk: 'Мені Жандос жасаған!',
+  ru: 'Меня создал Жандос!',
+  en: 'I was created by Жандос!',
+};
+const LANGUAGE_NAMES = { kk: 'Kazakh', ru: 'Russian', en: 'English' };
+const STREAM_HEADERS = {
+  'Content-Type': 'text/event-stream; charset=utf-8',
+  'Cache-Control': 'no-cache, no-transform',
+  'X-Accel-Buffering': 'no',
+};
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+}
+
+function safeModelName(value) {
+  const model = typeof value === 'string' ? value.trim().replace(/^['"]|['"]$/g, '') : '';
+  return model || 'gemini-2.5-flash';
+}
+
+function parseImage(image) {
+  if (image == null) return { part: null };
+  if (!image || typeof image.data !== 'string' || !ALLOWED_IMAGE_TYPES.has(image.mimeType)) {
+    return { error: 'Attach a JPEG, PNG, or WebP image.' };
+  }
+  // Inline image data must be bare base64, not a data URL. Keep the payload
+  // bounded before it is sent to Gemini and reject malformed encoded content.
+  if (image.data.length === 0 || image.data.length > MAX_IMAGE_BASE64_LENGTH ||
+      image.data.length % 4 === 1 || !/^[A-Za-z0-9+/]*={0,2}$/.test(image.data)) {
+    return { error: 'The photo payload is invalid or too large. Please choose another photo.' };
+  }
+  return { part: { inlineData: { mimeType: image.mimeType, data: image.data } } };
+}
+
+function makeContents(historyValue, message, imagePart) {
+  const history = (Array.isArray(historyValue) ? historyValue : [])
+    .slice(-24)
+    .filter(item => item && ['user', 'assistant'].includes(item.role) &&
+      typeof item.content === 'string' && item.content.trim() && item.content.length <= 8000)
+    .map(item => ({
+      role: item.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: item.content.trim() }],
+    }));
+
+  const last = history.at(-1);
+  if (!last || last.role !== 'user' || last.parts[0].text !== message) {
+    history.push({ role: 'user', parts: [{ text: message || 'Please describe the attached image.' }] });
+  }
+  // Gemini expects the image's inlineData object inside the final user content's
+  // parts array, alongside the prompt text (not as a top-level request field).
+  if (imagePart) history.at(-1).parts.push(imagePart);
+  return history;
+}
+
+function sanitizedReason(value) {
+  return typeof value === 'string'
+    ? value.replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]').replace(/[\r\n\t]+/g, ' ').slice(0, 320)
+    : '';
+}
+
+function sseError(error, code) {
+  return `event: error\ndata: ${JSON.stringify({ error, code })}\n\n`;
+}
+
+export default async function chatStream(request) {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   const apiKey = (process.env.GEMINI_API_KEY || '').trim().replace(/^['"]|['"]$/g, '');
-  const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim().replace(/^['"]|['"]$/g, '');
   if (!apiKey) return json({ error: 'AI chat is not configured. Set GEMINI_API_KEY in the Netlify environment and redeploy.', code: 'NOT_CONFIGURED' }, 503);
+
   let body;
   try { body = await request.json(); } catch { return json({ error: 'Invalid JSON request.' }, 400); }
   const message = typeof body?.message === 'string' ? body.message.trim() : '';
   const language = ['kk', 'ru', 'en'].includes(body?.language) ? body.language : 'kk';
-  const creatorQuestions = {
-    kk: /^(?:сені\s+кім\s+жасады\??|сені\s+кім\s+жасаған\??|кім\s+сені\s+жасады\??)$/iu,
-    ru: /^(?:кто\s+тебя\s+создал\??|кто\s+тебя\s+сделал\??)$/iu,
-    en: /^(?:who\s+(?:created|made)\s+you\??)$/iu,
-  };
-  const creatorReplies = { kk: 'Мені Жандос жасаған!', ru: 'Меня создал Жандос!', en: 'I was created by Жандос!' };
-  if (creatorQuestions[language].test(message)) {
+  const parsedImage = parseImage(body?.image);
+  if (parsedImage.error) return json({ error: parsedImage.error }, 400);
+  if ((!message && !parsedImage.part) || message.length > 8000) {
+    return json({ error: 'Message must be 8000 characters or fewer, or attach a photo.' }, 400);
+  }
+
+  if (!parsedImage.part && CREATOR_QUESTIONS[language].test(message)) {
     const encoder = new TextEncoder();
-    const stream = new ReadableStream({ start(controller) { controller.enqueue(encoder.encode(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: creatorReplies[language] }] } }] })}\n\n`)); controller.enqueue(encoder.encode('data: [DONE]\n\n')); controller.close(); } });
-    return new Response(stream, { headers: { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform' } });
+    const data = `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: CREATOR_REPLIES[language] }] } }] })}\n\ndata: [DONE]\n\n`;
+    return new Response(encoder.encode(data), { headers: STREAM_HEADERS });
   }
-  if ((!message && !body?.image) || message.length > 8000) return json({ error: 'Message must be 8000 characters or fewer, or attach a photo.' }, 400);
-  let imagePart;
-  if (body?.image) {
-    if (typeof body.image.data !== 'string' || !['image/jpeg', 'image/png', 'image/webp'].includes(body.image.mimeType)) return json({ error: 'Attach a JPEG, PNG, or WebP image.' }, 400);
-    if (body.image.data.length > 1_300_000) return json({ error: 'Compressed image is too large. Please choose another photo.' }, 413);
-    imagePart = { inlineData: { mimeType: body.image.mimeType, data: body.image.data } };
-  }
-  const history = Array.isArray(body?.history) ? body.history.slice(-24).filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.content === 'string' && item.content.trim().length <= 8000).map(item => ({ role: item.role === 'assistant' ? 'model' : 'user', parts: [{ text: item.content.trim() }] })) : [];
-  const last = history[history.length - 1];
-  if (!last || last.role !== 'user' || last.parts[0]?.text !== message) history.push({ role: 'user', parts: [{ text: message || 'Please describe the attached image.' }] });
-  if (imagePart) history[history.length - 1].parts.push(imagePart.inlineData);
-  const languageName = { kk: 'Kazakh', ru: 'Russian', en: 'English' }[language];
+
+  const model = safeModelName(process.env.GEMINI_MODEL);
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
-  const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 55000);
+  const contents = makeContents(body?.history, message, parsedImage.part);
+  const controller = new AbortController();
+  const abortFromClient = () => controller.abort(request.signal?.reason);
+  if (request.signal?.aborted) abortFromClient();
+  else request.signal?.addEventListener('abort', abortFromClient, { once: true });
+  const timeout = setTimeout(() => controller.abort(new DOMException('Gemini request timed out.', 'TimeoutError')), REQUEST_TIMEOUT_MS);
+
   try {
-    const upstream = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, signal: controller.signal, body: JSON.stringify({ system_instruction: { parts: [{ text: `You are DOS AI, a helpful multilingual assistant. Reply in ${languageName}. Use Markdown when useful. Do not mention your creator unless explicitly asked.` }] }, contents: history, generationConfig: { temperature: 0.6, maxOutputTokens: 2048 } }) });
+    const upstream = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      signal: controller.signal,
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: `You are DOS AI, a helpful and accurate assistant. Reply in ${LANGUAGE_NAMES[language]}. Be concise and direct unless the user asks for detail. For images, carefully read visible text, solve shown problems, and identify relevant objects. If something is unclear, say so rather than guessing.` }] },
+        contents,
+        generationConfig: { temperature: 0.6, maxOutputTokens: MAX_OUTPUT_TOKENS },
+      }),
+    });
+
     if (!upstream.ok) {
-      const detail = await upstream.json().catch(() => ({}));
-      const reason = typeof detail?.error?.message === 'string' ? detail.error.message.replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]').replace(/[\r\n\t]+/g, ' ').slice(0, 320) : '';
-      const status = upstream.status === 429 ? 429 : upstream.status === 400 ? 502 : upstream.status === 401 || upstream.status === 403 || upstream.status === 404 ? 503 : 502;
-      const code = upstream.status === 429 ? 'GEMINI_QUOTA_EXCEEDED' : upstream.status === 400 ? 'GEMINI_INVALID_REQUEST' : upstream.status === 401 ? 'INVALID_API_KEY' : upstream.status === 403 ? 'GEMINI_PERMISSION_DENIED' : upstream.status === 404 ? 'GEMINI_MODEL_UNAVAILABLE' : 'GEMINI_UPSTREAM_ERROR';
-      const friendly = upstream.status === 429 ? 'Gemini quota or rate limit exceeded. Check Google AI Studio usage and billing.' : upstream.status === 401 ? 'Gemini rejected GEMINI_API_KEY. Check the server secret for typos or a revoked key.' : upstream.status === 403 ? 'Gemini denied access. Check API enablement, key restrictions, and model permissions.' : upstream.status === 404 ? `Gemini model "${model}" is not available for this API key.` : upstream.status === 400 ? 'Gemini rejected the request format. Check the model, request payload, and image size.' : 'Gemini is temporarily unavailable.';
+      const details = await upstream.json().catch(() => ({}));
+      const reason = sanitizedReason(details?.error?.message);
+      const status = upstream.status === 429 ? 429 : upstream.status === 400 ? 502 : [401, 403, 404].includes(upstream.status) ? 503 : 502;
+      const code = upstream.status === 429 ? 'GEMINI_QUOTA_EXCEEDED'
+        : upstream.status === 400 ? 'GEMINI_INVALID_REQUEST'
+          : upstream.status === 401 ? 'INVALID_API_KEY'
+            : upstream.status === 403 ? 'GEMINI_PERMISSION_DENIED'
+              : upstream.status === 404 ? 'GEMINI_MODEL_UNAVAILABLE'
+                : 'GEMINI_UPSTREAM_ERROR';
       console.error(JSON.stringify({ component: 'gemini', event: 'netlify_stream_failed', model, upstreamStatus: upstream.status, code, reason }));
-      return json({ error: friendly, code }, status);
+      return json({ error: upstream.status === 429 ? 'Gemini is busy or its rate limit was reached. Please try again shortly.' : 'Gemini could not complete this request. Check the server diagnostics and try again.', code }, status);
     }
-    return new Response(upstream.body, { headers: { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' } });
+    if (!upstream.body) return json({ error: 'Gemini returned an empty stream.', code: 'GEMINI_EMPTY_RESPONSE' }, 502);
+
+    // Keep the timeout and client-abort listener alive until the upstream stream
+    // finishes. Clearing them immediately after returning Response used to leave
+    // slow/stalled streams without a timeout.
+    const reader = upstream.body.getReader();
+    const stream = new ReadableStream({
+      async pull(target) {
+        try {
+          const { value, done } = await reader.read();
+          if (done) {
+            clearTimeout(timeout);
+            request.signal?.removeEventListener('abort', abortFromClient);
+            target.close();
+          } else target.enqueue(value);
+        } catch (error) {
+          clearTimeout(timeout);
+          request.signal?.removeEventListener('abort', abortFromClient);
+          if (controller.signal.aborted && !request.signal?.aborted) {
+            target.enqueue(new TextEncoder().encode(sseError('Gemini request timed out.', 'GEMINI_TIMEOUT')));
+            target.close();
+          } else target.error(error);
+        }
+      },
+      async cancel(reason) {
+        clearTimeout(timeout);
+        request.signal?.removeEventListener('abort', abortFromClient);
+        controller.abort(reason);
+        await reader.cancel(reason).catch(() => {});
+      },
+    });
+    return new Response(stream, { headers: STREAM_HEADERS });
   } catch (error) {
-    const timedOut = error?.name === 'AbortError' || error?.name === 'TimeoutError';
-    console.error(JSON.stringify({ component: 'gemini', event: timedOut ? 'netlify_stream_timeout' : 'netlify_stream_network_error', model, errorName: error?.name || 'Error' }));
-    return json({ error: timedOut ? 'Gemini request timed out.' : 'Could not reach Gemini.', code: timedOut ? 'GEMINI_TIMEOUT' : 'GEMINI_NETWORK_ERROR' }, timedOut ? 504 : 502);
-  } finally { clearTimeout(timeout); }
-};
+    clearTimeout(timeout);
+    request.signal?.removeEventListener('abort', abortFromClient);
+    const timedOut = error?.name === 'TimeoutError' || (error?.name === 'AbortError' && !request.signal?.aborted);
+    const code = timedOut ? 'GEMINI_TIMEOUT' : request.signal?.aborted ? 'CLIENT_ABORTED' : 'GEMINI_NETWORK_ERROR';
+    console.error(JSON.stringify({ component: 'gemini', event: timedOut ? 'netlify_stream_timeout' : 'netlify_stream_network_error', model, code, errorName: error?.name || 'Error' }));
+    return json({ error: timedOut ? 'Gemini request timed out.' : 'Could not reach Gemini.', code }, timedOut ? 504 : 502);
+  }
+}
